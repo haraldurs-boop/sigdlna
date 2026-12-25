@@ -11,11 +11,14 @@ no database, **no external libraries, no libc at all** — one ~900-line freesta
 C file that talks to the kernel through raw OABI syscalls and builds to a bFLT flat
 binary with `elf2flt`.
 
-> Status: **validated under `qemu-arm` (user mode, OABI)** — discovery, browsing,
-> DIDL-Lite, posters and HTTP Range (incl. files > 4 GiB) all work. Running on real
-> EM8623 hardware and playback on physical TVs is the next step; this README will
-> be updated once that is confirmed. See `docs/` for the reverse-engineering notes
-> that made it possible.
+> Status: **running on real EM8623 hardware and confirmed on a TV.** Validated first
+> under `qemu-arm` (user mode, OABI), then on a Sarotech Abigs DVP-570X serving its
+> own disk over the LAN: SSDP discovery, browsing, DIDL-Lite, posters and HTTP Range
+> (incl. files > 4 GiB, verified by seeking past the 2 GiB and 4 GiB marks) all work,
+> and a Philips Titan OS TV discovers the server and plays 720p H.264 MKV/AVI from it
+> directly. Real-hardware testing also surfaced one bug the emulator did not — SSDP
+> `M-SEARCH` replies — now fixed (see *Real-hardware notes* below). See `docs/` for
+> the reverse-engineering notes that made it possible.
 
 ## Why this is unusual
 Normal DLNA servers (minidlna, Plex, …) need an MMU, a C library, SQLite and image
@@ -60,6 +63,21 @@ on a stock player and have it launch `dlna.bflt` at boot, and `docs/hardware-em8
 documents the board, kernel, bFLT format and flash layout. `docs/firmware-analysis.md`
 analyses the stock firmware-update path (**analysis only — not executed; flashing
 risks bricking**).
+
+## Real-hardware notes
+Validating on an actual EM8623 player surfaced one issue the `qemu-arm` run could not:
+
+* **SSDP `M-SEARCH` replies.** The header lookup matched a header name as a bare
+  substring, so `ST:` was found inside the `HOST:` line that precedes it in every
+  `M-SEARCH`. The server parsed the wrong value and so never answered active
+  discovery queries — no TV could find it, even though HTTP and SOAP worked
+  perfectly. Header names are now matched only at the start of a line. (Confirmed on
+  the device: `M-SEARCH` went from zero replies to the expected five.)
+
+Large-file streaming, for the record, needed no fix: `_llseek`/`O_LARGEFILE` Range
+requests were verified on the real 2.4 NTFS driver at offsets past 2 GiB and 4 GiB,
+and a 720p MKV with DTS audio streamed and played end-to-end (whether a given file
+actually *plays* then depends on the TV's own codec support, not the server).
 
 ## Safety / scope
 This targets **discontinued hardware you physically own**, in the spirit of

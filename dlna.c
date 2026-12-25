@@ -684,8 +684,18 @@ static void serve_path(struct client*c,const char*path,const char*mime,int is_ar
  * ===================================================================== */
 /* finnur haus-gildi (ci), skilar bendi á fyrsta staf gildis eða 0 */
 static const char* hdr(const char*req,long len,const char*name){
-  const char*h=sstr_cin(req,len,name); if(!h)return 0; h+=slen(name);
-  while(*h==' '||*h=='\t')h++; return h;
+  /* Match the header name only at the START OF A LINE, so e.g. "ST:" is not
+   * found inside "HOST:" (the HOST header precedes ST in every M-SEARCH, which
+   * made ssdp ST-parsing pick up the HOST value and never reply). */
+  long nl=slen(name);
+  for(long i=0;i+nl<=len;i++){
+    if((i==0 || req[i-1]=='\n') && sncmp_ci(req+i,name,nl)==0){
+      const char*h=req+i+nl;
+      while(*h==' '||*h=='\t')h++;
+      return h;
+    }
+  }
+  return 0;
 }
 static void process(struct client*c){
   char*req=c->in; long len=c->in_len;
